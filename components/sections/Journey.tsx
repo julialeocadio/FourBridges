@@ -1,5 +1,6 @@
 "use client";
 
+import ContactForm from "./contact/ContactForm";
 import DestinationGrid from "./DestinationGrid";
 import { useRef, useState } from "react";
 import { guide, services } from "./guide";
@@ -8,7 +9,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { whatsappUrl } from "@/components/whatsapp";
 import { FaWhatsapp } from "react-icons/fa";
-import { ArrowRight, Copy } from "lucide-react";
+import { ArrowRight, Copy, Mail, X } from "lucide-react";
 
 type Destination = { code: string; name: string; href: string; visas: string[] };
 
@@ -37,8 +38,9 @@ const additionalOrigins = [
 const labels = {
   es: {
     title: "Traza tu ruta", origin: "País de partida", destination: "Destino",
-    goal: "Motivo de consulta", more: "Ver destino", prepare: "Preparar consulta por WhatsApp",
-    open: "Abrir WhatsApp", note: "Revisa el mensaje. Tú decides cuándo enviarlo en WhatsApp.",
+    goal: "Motivo de consulta", more: "Ver destino", prepare: "Preparar consulta",
+    open: "Abrir WhatsApp", note: "Revisa el mensaje y elige cómo contactar al equipo.",
+    mail: "Continuar por correo", close: "Cerrar",
     draft: "Mensaje editable", copy: "Copiar mensaje", copied: "Copiado",
     manual: "Selecciona el texto y cópialo.", other: "Otra consulta", otherCountry: "Otro",
     translation: "Traducción de documentos",
@@ -46,8 +48,9 @@ const labels = {
   },
   pt: {
     title: "Trace sua rota", origin: "País de partida", destination: "Destino",
-    goal: "Motivo da consulta", more: "Ver destino", prepare: "Preparar consulta pelo WhatsApp",
-    open: "Abrir WhatsApp", note: "Revise a mensagem. Você decide quando enviá-la no WhatsApp.",
+    goal: "Motivo da consulta", more: "Ver destino", prepare: "Preparar consulta",
+    open: "Abrir WhatsApp", note: "Revise a mensagem e escolha como entrar em contato.",
+    mail: "Continuar por e-mail", close: "Fechar",
     draft: "Mensagem editável", copy: "Copiar mensagem", copied: "Copiado",
     manual: "Selecione o texto e copie.", other: "Outra consulta", otherCountry: "Outro",
     translation: "Tradução de documentos",
@@ -55,8 +58,9 @@ const labels = {
   },
   en: {
     title: "Plan your journey", origin: "Starting country", destination: "Destination",
-    goal: "Topic", more: "Explore destination", prepare: "Prepare WhatsApp enquiry",
-    open: "Open WhatsApp", note: "Review your message. You choose when to send it in WhatsApp.",
+    goal: "Topic", more: "Explore destination", prepare: "Prepare enquiry",
+    open: "Open WhatsApp", note: "Review your message and choose how to contact us.",
+    mail: "Continue by email", close: "Close",
     draft: "Editable message", copy: "Copy message", copied: "Copied",
     manual: "Select and copy the text.", other: "Other enquiry", otherCountry: "Other",
     translation: "Document translation",
@@ -65,6 +69,8 @@ const labels = {
 };
 
 export default function Journey({ countries }: { countries: Destination[] }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [emailOpen, setEmailOpen] = useState(false);
   const planner = useRef<HTMLDivElement>(null);
   const locale = useLocale();
   const t = labels[locale as keyof typeof labels] ?? labels.en;
@@ -95,6 +101,8 @@ export default function Journey({ countries }: { countries: Destination[] }) {
     { code: "OTHER", name: t.otherCountry },
   ].sort((a, b) => a.name.localeCompare(b.name, locale));
   const origin = origins.find(country => country.code === from)!;
+  const subject = [origin.name, target.name].join(" → ") + " · " +
+    (service || g.options[goal] || t.other);
   const originPoint: [number, number] | undefined = from === "BO" ? [228, 205] : points[from];
   const destinationPoint = points[to];
   const hasRoute = originPoint !== undefined && destinationPoint !== undefined;
@@ -180,19 +188,26 @@ export default function Journey({ countries }: { countries: Destination[] }) {
           const request = service ? t.intro + " " + service + ". " : "";
           setDraft(request + purpose + routeText + ". " + (guided ? g.help : t.question));
           setStatus("");
-        }}><FaWhatsapp size={19} /> {t.prepare}</button>}
+        }}>{t.prepare} <ArrowRight size={17} /></button>}
         {draft !== null && <div>
           <label>{t.draft}
-            <textarea autoFocus rows={5} value={draft} onChange={event => { setDraft(event.target.value); setStatus(""); }} />
+            <textarea autoFocus maxLength={3000} rows={5} value={draft} onChange={event => { setDraft(event.target.value); setStatus(""); }} />
           </label>
           <small>{t.note}</small>
           <button type="button" className="fb-guide-toggle" onClick={reset}>{g.choose}</button>
           {draft.trim() && (
-            <div>
+            <div className="flex flex-wrap gap-x-3">
               <a className="fb-action" target="_blank" rel="noopener noreferrer"
                 href={`${whatsappUrl}?text=${encodeURIComponent(draft.trim())}`}>
                 <FaWhatsapp size={19} /> {t.open}
               </a>
+              <button type="button" className="fb-action" aria-haspopup="dialog"
+                onClick={() => {
+                  setEmailOpen(true);
+                  dialog.current?.showModal();
+                }}>
+                <Mail size={18} aria-hidden="true" /> {t.mail}
+              </button>
             </div>
           )}
           <button type="button" className="fb-copy" onClick={async () => {
@@ -234,6 +249,20 @@ export default function Journey({ countries }: { countries: Destination[] }) {
         {target.href && <Link href={target.href}>{t.more} <ArrowRight size={16} /></Link>}
       </div>
     </div>
+    <dialog ref={dialog} aria-label={t.mail} onClose={() => setEmailOpen(false)}
+      className="fb-consultation-dialog m-auto max-h-[90dvh] w-[min(94vw,700px)] overflow-y-auto overscroll-contain rounded-3xl shadow-xl">
+      <div className="fb-dialog-header sticky top-0 z-10 flex items-center justify-between border-b px-5 py-2">
+        <span className="font-semibold">{t.mail}</span>
+        <button type="button" onClick={() => dialog.current?.close()} aria-label={t.close}
+          className="fb-dialog-close grid size-11 place-items-center rounded-full">
+          <X size={20} aria-hidden="true" />
+        </button>
+      </div>
+      {emailOpen && draft !== null && (
+        <ContactForm initialSubject={subject} initialMessage={draft}
+          onMessageEdit={message => { setDraft(message); setStatus(""); }} />
+      )}
+    </dialog>
     <DestinationGrid countries={countries} onPlan={plan} />
     </>
   );
